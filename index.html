@@ -509,8 +509,8 @@ body.starting header #topRight{display:flex;background:none;border:none;box-shad
 #mobile,#history{display:flex;gap:1px}
 #saved{font-size:0;gap:0;display:flex}
 #saved .ic{width:15px;margin-right:6px}
-#topRight #holst{background:#3058e6;color:white;padding:0 13px}
-#topRight #holst:hover,#palette button.primary:hover{background:#2445bc}
+#topRight #copyHolst{background:#3058e6;color:white;padding:0 12px}
+#topRight #copyHolst:hover,#palette button.primary:hover{background:#2445bc}
 #topRight #eye span,#topRight #htmlButton span{display:none}
 #zoomTools{border:1px solid var(--line);padding:0;box-shadow:none;background:transparent;border-radius:6px;margin:0 3px;gap:0}
 #topRight #zoomTools button{height:30px;font-size:12px;min-width:28px;padding:0 6px}
@@ -573,7 +573,7 @@ body.preview #topRight{display:flex!important}body.preview #topRight #eye{displa
 #topLeft #project span{white-space:nowrap}
 #topLeft{max-width:calc(100vw - 465px)}
 #topLeft button:disabled,#topRight button:disabled{opacity:.42}
-#topRight #holst:disabled{opacity:.68}
+#topRight #copyHolst:disabled{opacity:.68}
 body.emptyDesk #sheetInfo,body.emptyDesk #bar,body.emptyDesk #mapBox,body.emptyDesk #mapToggle,body.emptyDesk #saved,body.emptyDesk #dimensions,body.emptyDesk #tabrow,body.emptyDesk .frameUI{display:none!important}
 #desk #scroll{padding:105px 86px 104px}
 #desk #panStage{padding:900px 0;margin-left:1200px}
@@ -727,11 +727,27 @@ button:hover .sampleSheet{transform:scale(1.035)}
 
 #scroll:has(.moving){scroll-behavior:auto}
 @media(max-width:850px){.richTools{flex-wrap:wrap;width:100%;justify-content:center;max-height:124px}#dimensions .pickCount{padding:2px}#dimensions:has(.pickCount) button{padding:4px}}
+#topRight #holst{background:transparent}
+#topRight #holst:hover{background:var(--soft)}
+#topRight #copyHolst[aria-busy]{cursor:progress}
+@media(min-width:1051px){#topLeft{max-width:calc(100vw - 640px)}}
+@media(max-width:1150px){#topRight #holst span{display:none}}
+@media(min-width:981px) and (max-width:1050px){#topLeft{max-width:calc(100vw - 563px)}}
+@media(min-width:851px) and (max-width:980px){#topLeft{max-width:calc(100vw - 473px)}}
+@media(max-width:980px){
+ #topRight #copyHolst span{display:none}
+ #topRight #copyHolst{padding:0 9px}
+ #topRight #copyHolst:after{content:"Holst"}
+}
+@media(min-width:801px) and (max-width:850px){#topLeft{max-width:calc(100vw - 403px)}}
+@media(min-width:731px) and (max-width:800px){#topLeft{max-width:calc(100vw - 339px)}}
+@media(max-width:520px){#topRight #copyHolst{height:32px;padding:0 6px}}
+@media(max-width:386px){#topRight #fitBtn,#topRight #theme{display:none}}
 </style></head>
 <body class="emptyDesk dark"><header><button id="mobile" title="Структура"></button><div class="logo line"><div class="mark"></div><span>Адель</span></div><div class="sep"></div><button id="project"></button><div id="saved" class="line"></div><div class="spacer"></div><button id="theme"></button><div id="history" class="line"></div><div class="sep"></div></header>
 <main><aside><button id="add" class="primary"></button><button class="outline" id="insertPic"></button><h4 class="line">Структура доски <span class="spacer"></span><span id="count"></span></h4><div id="layers"></div><footer></footer></aside>
 <div id="desk"><div id="tabrow"><div id="tabs"></div></div><nav><div class="tools" id="dimensions"></div><div class="tools" id="zoomTools"></div></nav><div id="scroll"><div id="panStage"><div id="boardRow"><div id="start"><div><h1>Новая доска</h1><p>Выберите формат для работы на свободном холсте</p><div id="choices"></div><button id="resume" class="outline" hidden></button></div></div><div class="site board" id="paper"></div></div></div><button id="end" class="outline"></button></div><div class="tools" id="bar"></div></div></main>
-<dialog></dialog><div id="pop" hidden></div>
+<dialog></dialog><div id="pop" role="status" hidden></div>
 <script>
 "use strict";
 const glyphs = {
@@ -2106,7 +2122,8 @@ function pack(entries){
  }
  return new Blob([...parts,...central,new Uint8Array([80,75,5,6,0,0,0,0,...word(entries.length),...word(entries.length),...long(size),...long(offset),0,0])],{type:"application/zip"});
 }
-async function convertBoard(html,title,S,author,selector){
+async function convertBoard(html,title,S,author,selector,mode="file"){
+ const clipboard=mode!=="file";
  const frame=document.createElement("iframe");
  frame.sandbox="allow-same-origin";frame.style.cssText="position:fixed;left:-30000px;top:0;width:1400px;height:900px;border:none";
  try{
@@ -2121,6 +2138,7 @@ async function convertBoard(html,title,S,author,selector){
  await Promise.all([...d.images].map(i=>i.decode().catch(()=>{})));
  const boards=[...d.querySelectorAll(selector)];
  if(!boards.length)boards.push(d.body);
+ if(mode==="png")return await boardPNG(d,boards);
  const objects=[],files=[],id=()=>crypto.randomUUID?.()||"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,x=>((Math.random()*16& (x==="x"?15:3))|(x==="x"?0:8)).toString(16));
  const pixel=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
  function color(value){
@@ -2132,7 +2150,7 @@ async function convertBoard(html,title,S,author,selector){
  const state=children=>({children:JSON.stringify([{type:"wrapper",key:id(),children}])});
  function create(type,parentId,r,props){
  const x=r.left*S,y=r.top*S,width=r.width*S,height=r.height*S;
- const o={type,parentId,created:{a:author,t:Date.now()+.5},updated:null,id:id(),zIndex:1010+10*objects.length,position:{x,y},bounds:{x,y,width,height,type:1},width,height,...props};
+ const o={type,parentId,...(clipboard?{}:{created:{a:author,t:Date.now()+.5},updated:null}),id:id(),zIndex:1010+10*objects.length,position:{x,y},bounds:{x,y,width,height,type:1},width,height,...props};
  objects.push(o);return o.id;
  }
  function shape(par,r,fill,round=false,stroke=transparent,sw=0){
@@ -2158,6 +2176,84 @@ async function convertBoard(html,title,S,author,selector){
  return {type:"paragraph",key:id(),children:[run]};
  });
  create("simple-text",par,{left,top:(lines[0].y+lines.at(-1).y+lines.at(-1).h-height)/2,width,height},{width:width/scale,textBackgroundColor:empty,textColor:color(cs.color),fixedWidth:false,horizontalAlign:align,rotation:0,textScale:scale*S,jsonState:state(children)});
+ }
+ // В буфере Holst картинки ссылаются на уже загруженные файлы.
+ // Сохраняем встроенную SVG-графику как собственные векторные линии Holst.
+ function drawing(par,r,path,paint,strokeWidth=0,scale=1,rotation=0,origin=r){
+ if(!path||!paint.opacity||!scale)return;
+ create("drawing",par,r,{algorithm:strokeWidth?"svgStroke":"svgFill",path,
+  position:{x:origin.left*S,y:origin.top*S},pivot:{x:0,y:0},scale:scale*S,
+  color:paint.color,alpha:paint.opacity,strokeWidth,rotation});
+ }
+ function vector(svg,par){
+ for(const g of svg.querySelectorAll("path,rect,line,circle,ellipse,polyline,polygon")){
+ const cs=style(g),matrix=g.getScreenCTM();
+ if(!matrix||cs.display==="none"||cs.visibility==="hidden")continue;
+ const {a,b,c,d,e,f}=matrix,k=Math.hypot(a,b),ky=Math.hypot(c,d)/k;
+ if(!k||!ky)continue;
+ const num=key=>parseFloat(g.getAttribute(key))||0;
+ const r=g.getBoundingClientRect(),origin={left:e,top:f},angle=Math.atan2(b,a)*180/Math.PI;
+ const paint=(path,css,sw=0)=>{
+ if(!css||css==="none")return;
+ const ink=color(css);
+ ink.opacity*=+cs.opacity*+(sw?cs.strokeOpacity:cs.fillOpacity);
+ drawing(par,r,path,ink,sw,k,angle,origin);
+ };
+ let path="";
+ const sw=parseFloat(cs.strokeWidth);
+ if(g.localName==="path"){
+ path=g.getAttribute("d");
+ // У растянутой фигуры высота и ширина меняются независимо.
+ if(Math.abs(ky-1)>.00001)path=path.replace(/([a-df-z])([^a-df-z]*)/ig,(_,cmd,args)=>{
+ const op=cmd.toUpperCase(),vals=args.match(/-?(?:\d*\.)?\d+(?:e[+-]?\d+)?/ig)||[];
+ return cmd+vals.map((v,i)=>(op==="A"?[1,6].includes(i%7):op==="V"||op!=="H"&&i%2)?v*ky:v).join(" ");
+ });
+ }else if(g.localName==="line"){
+ path=`M${num("x1")} ${num("y1")*ky}L${num("x2")} ${num("y2")*ky}`;
+ }else if(g.points){
+ path=Array.from(g.points,(p,i)=>(i?"L":"M")+p.x+" "+p.y*ky).join("")+(g.localName==="polygon"?"Z":"");
+ }else if(g.localName==="rect"){
+ const x=num("x"),y=num("y")*ky,w=num("width"),h=num("height")*ky;
+ const rx=Math.min(num("rx"),w/2),ry=Math.min((num("ry")||rx)*ky,h/2);
+ path=`M${x+rx} ${y}h${w-2*rx}q${rx} 0 ${rx} ${ry}v${h-2*ry}q0 ${ry} ${-rx} ${ry}h${2*rx-w}q${-rx} 0 ${-rx} ${-ry}v${2*ry-h}q0 ${-ry} ${rx} ${-ry}Z`;
+ }else{
+ const x=num("cx"),y=num("cy")*ky,rx=num("r")||num("rx"),ry=(num("r")||num("ry"))*ky;
+ // Сектора кольцевой диаграммы задаются долей окружности.
+ const fraction=parseFloat(g.getAttribute("stroke-dasharray"))/num("pathLength");
+ if(fraction>0&&fraction<1){
+ const start=-num("stroke-dashoffset")/num("pathLength")*Math.PI*2,end=start+fraction*Math.PI*2;
+ const point=(t,r)=>(x+Math.cos(t)*r)+" "+(y+Math.sin(t)*r);
+ const hi=rx+sw/2,lo=rx-sw/2,large=+(fraction>.5);
+ paint(`M${point(start,hi)}A${hi} ${hi} 0 ${large} 1 ${point(end,hi)}L${point(end,lo)}A${lo} ${lo} 0 ${large} 0 ${point(start,lo)}Z`,cs.stroke);
+ continue;
+ }
+ path=`M${x-rx} ${y}a${rx} ${ry} 0 1 1 ${2*rx} 0a${rx} ${ry} 0 1 1 ${-2*rx} 0Z`;
+ }
+ paint(path,cs.fill);
+ if(sw>0)paint(path,cs.stroke,sw);
+ }
+ }
+ function partMark(e,par,r,cs){
+ const part=e.dataset.part,w=r.width,em=parseFloat(cs.fontSize),h=em*(part==="stem"?.3:.43);
+ const path={
+  root:`M0 ${h}Q${w/2} ${-h*.6} ${w} ${h}`,
+  prefix:`M0 1H${w}V${h}`,
+  suffix:`M0 ${h}L${w/2} 1L${w} ${h}`,
+  stem:`M0 0V${h}H${w}V0`
+ }[part];
+ if(path)drawing(par,{left:r.left,top:part==="stem"?r.bottom-h:r.top,width:w,height:h},path,color("#12372c"),2);
+ }
+ function rotateObjects(start,r,angle){
+ const cx=(r.left+r.width/2)*S,cy=(r.top+r.height/2)*S;
+ const a=angle*Math.PI/180,cos=Math.cos(a),sin=Math.sin(a);
+ const turn=(x,y)=>({x:cx+(x-cx)*cos-(y-cy)*sin,y:cy+(x-cx)*sin+(y-cy)*cos});
+ for(const o of objects.slice(start)){
+ o.position=turn(o.position.x,o.position.y);
+ o.rotation=(o.rotation||0)+angle;
+ const {x,y,width:w,height:h}=o.bounds,center=turn(x+w/2,y+h/2);
+ const width=Math.abs(w*cos)+Math.abs(h*sin),height=Math.abs(w*sin)+Math.abs(h*cos);
+ Object.assign(o.bounds,{x:center.x-width/2,y:center.y-height/2,width,height});
+ }
  }
  let warnings=0;
  async function graphic(e,par,r,cs){
@@ -2199,14 +2295,27 @@ async function convertBoard(html,title,S,author,selector){
  files.push([name,new Uint8Array(await blob.arrayBuffer())]);
  create("image",par,r,{naturalWidth:canvas.width,naturalHeight:canvas.height,isLoading:false,imageType:"image/png",originalName:angle?"rotated.png":"formatted-text.png",name});
  }
- async function visit(e,par,root=false){
+ async function visit(e,par,root=false,unrotated=false){
  const cs=style(e),r=e.getBoundingClientRect();
  if(cs.display==="none"||cs.visibility==="hidden"||+cs.opacity===0||e.matches("script,style,iframe,noscript,.tabl,[data-label]"))return;
- if(e.matches("[data-rich],.subjectContent:is(.spelling,.compareSpelling,.axis)")&&r.width>0&&r.height>0){
+ if(!clipboard&&e.matches("[data-rich],.subjectContent:is(.spelling,.compareSpelling,.axis)")&&r.width>0&&r.height>0){
  await rotated(e,par,r,0);return
  }
- if(e.matches(".free section[data-angle]")&&+e.dataset.angle){
+ if(clipboard&&e.dataset.part)partMark(e,par,r,cs);
+ if(!unrotated&&e.matches(".free section[data-angle]")&&+e.dataset.angle){
+ if(clipboard){
+ const start=objects.length;
+ e.style.transform="none";
+ await visit(e,par,false,true);
+ rotateObjects(start,r,+e.dataset.angle);
+ return;
+ }
  await rotated(e,par,r,+e.dataset.angle);return
+ }
+ if(clipboard&&e.localName==="svg"){vector(e,par);return}
+ if(clipboard&&e.matches("img,canvas")){
+ if(mode!=="noPhotos")throw Error("Для фотографий используйте экспорт .holst.");
+ return;
  }
  if(e.matches("svg,img,canvas")){
  if(r.width&&r.height)try{await graphic(e,par,r,cs)}catch(err){warnings++}
@@ -2224,9 +2333,115 @@ async function convertBoard(html,title,S,author,selector){
  const par=create("frame",null,b.getBoundingClientRect(),{zIndex:i+1,fillColor:bg.opacity?bg:{color:16777215,opacity:1},labelText:label||title+(boards.length>1?" "+(i+1):"")});
  await visit(b,par,true);
  }
+ if(clipboard)return holstClipboard(objects);
  files.push(["data.json",new TextEncoder().encode(JSON.stringify({boardName:title,version:1,objects,comments:[],backgroundColor:16119285}))]);
  return {blob:pack(files),warnings,count:objects.length};
  }finally{frame.remove()}
+}
+// Для фото доступна вставка одним изображением без загрузки файлов на сторонние серверы.
+async function boardPNG(d,boards){
+ if([...d.images].some(im=>!im.naturalWidth))throw Error("Не удалось прочитать фотографию.");
+ const rects=boards.map(b=>b.getBoundingClientRect());
+ const left=Math.floor(Math.min(...rects.map(r=>r.left))),top=Math.floor(Math.min(...rects.map(r=>r.top)));
+ const w=Math.ceil(Math.max(...rects.map(r=>r.right))-left),h=Math.ceil(Math.max(...rects.map(r=>r.bottom))-top);
+ const scale=Math.min(2,8192/Math.max(w,h),Math.sqrt(16e6/(w*h)));
+ const canvas=document.createElement("canvas");
+ canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale);
+ const content=document.createElement("div");
+ content.style.width=d.body.offsetWidth+"px";
+ for(const s of d.querySelectorAll("head style"))content.append(s.cloneNode(true));
+ for(const b of boards)content.append(b.cloneNode(true));
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" viewBox="${left} ${top} ${w} ${h}"><foreignObject width="${Math.max(d.body.offsetWidth,w+left)}" height="${h+top}">${new XMLSerializer().serializeToString(content)}</foreignObject></svg>`;
+ const im=new Image();
+ im.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+ await im.decode();
+ const ctx=canvas.getContext("2d");
+ ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0);
+ const png=await new Promise(ok=>canvas.toBlob(ok,"image/png"));
+ if(!png)throw Error("Не удалось создать PNG.");
+ return png;
+}
+function holstClipboard(objects){
+ // Оба маркера распознаются Holst. Браузер может удалить HTML-комментарий.
+ const json=JSON.stringify({objects,capPasteTo:null});
+ const bytes=new TextEncoder().encode(json);
+ let binary="";
+ for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
+ const data=btoa(binary);
+ const html=`<div data-holst-board-objects-b64="${data}"><br></div>\n<!-- holst-board-objects-b64:${data} -->`;
+ return {html,json};
+}
+function writeHolstEvent(e,payload){
+ if(!e.clipboardData)return;
+ e.clipboardData.setData("text/html",payload.html);
+ try{e.clipboardData.setData("holst/boardObjects",payload.json)}catch{}
+ e.preventDefault();
+}
+function copyViaEvent(payload){
+ let copied=false;
+ const handler=e=>{writeHolstEvent(e,payload);copied=e.defaultPrevented};
+ document.addEventListener("copy",handler);
+ try{return document.execCommand("copy")&&copied}
+ catch{return false}
+ finally{document.removeEventListener("copy",handler)}
+}
+const pasteKeys=/Mac|iPhone|iPad/.test(navigator.platform)?"⌘V":"Ctrl+V";
+let copyingHolst=false;
+async function copyToHolst(docs=[m],mode="objects"){
+ if(copyingHolst||!docs.length||!docs[0])return;
+ if(mode==="objects"&&docs.some(doc=>doc.blocks.some(b=>b.t===62&&b.photo))){
+ const d=dialog("Перенос доски с фото","","image");
+ el(d,"note","Для вставки через "+pasteKeys+" можно скопировать всю доску одним изображением. Чтобы редактировать текст и фотографии по отдельности, скачайте файл .holst и импортируйте его в Holst.");
+ action(d,"image","Скопировать как PNG",()=>{d.close();copyToHolst(docs,"png")},"primary");
+ action(d,"download","Скачать .holst с фотографиями",()=>{d.close();output(docs,"holst",false)},"outline");
+ action(d,"copy","Скопировать объекты без фото",()=>{d.close();copyToHolst(docs,"noPhotos")},"soft");
+ return;
+ }
+ const button=$("#copyHolst"),png=mode==="png";
+ copyingHolst=true;button.disabled=true;button.setAttribute("aria-busy","true");
+ notice("Готовлю доску для Holst…");
+ try{
+ const snapshot=clone(docs),title=snapshot.length===1?snapshot[0].name:"Доски";
+ const prepared=buildHTML(snapshot).then(html=>convertBoard(html,title,3,null,".board",mode));
+ const type=png?"image/png":"text/html";
+ let written=false;
+ if(navigator.clipboard?.write&&window.ClipboardItem){
+ // Передаём promise прямо во время клика, пока действует разрешение на запись.
+ const blob=prepared.then(data=>png?data:new Blob([data.html],{type}));
+ try{
+ await navigator.clipboard.write([new ClipboardItem({[type]:blob})]);
+ written=true;
+ }catch{await blob}
+ }
+ if(!written){
+ const data=await prepared;
+ if(!png)written=copyViaEvent(data);
+ if(!written){
+ const d=dialog("Доступ к буферу обмена","","copy");
+ const mac=pasteKeys==="⌘V",copyKeys=mac?"⌘C":"Ctrl+C";
+ el(d,"note",png?"Браузер не разрешил копирование PNG. Разрешите запись в буфер обмена или скачайте файл.":"Нажмите "+copyKeys+" в этом окне, затем "+pasteKeys+" на доске Holst.");
+ if(png)action(d,"image","Скачать PNG",()=>{d.close();download(data,"Доска.png","image/png")},"primary");
+ else{
+ const manual=e=>{
+ if(!d.open||!d.contains(retry))return;
+ writeHolstEvent(e,data);
+ if(e.defaultPrevented){d.close();notice("Скопировано. В Holst нажмите "+pasteKeys)}
+ };
+ const retry=action(d,"copy","Скопировать ещё раз",()=>{
+ if(copyViaEvent(data)){d.close();notice("Скопировано. В Holst нажмите "+pasteKeys)}
+ else{retry.querySelector("span").textContent="Нажмите "+copyKeys;retry.focus()}
+ },"primary");
+ d.addEventListener("copy",manual);
+ d.addEventListener("close",()=>d.removeEventListener("copy",manual),{once:true});
+ retry.focus();
+ }
+ action(d,"download","Скачать .holst",()=>{d.close();output(snapshot,"holst",false)},"outline");
+ return;
+ }
+ }
+ notice((png?"Доска скопирована как PNG. ":mode==="noPhotos"?"Скопировано без фото. ":"Скопировано. ")+"В Holst нажмите "+pasteKeys);
+ }catch(err){notice("Не удалось скопировать доску. "+err.message)}
+ finally{copyingHolst=false;button.disabled=!showingBoard();button.removeAttribute("aria-busy")}
 }
 function holstMenu(){
  const dlg=dialog("Экспорт в .holst","menuDialog","download");
@@ -2234,6 +2449,7 @@ function holstMenu(){
  const params=el(dlg,"","<summary>Параметры конвертации</summary>","details");
  const scale=field(params,"Масштаб",3,"number"),author=field(params,"ID автора","1460858034","number"),selector=field(params,"Селектор досок",".board");
  scale.min=.5;scale.step=.5;
+ action(dlg,"copy","Копировать текущую доску в Holst",()=>{dlg.close();copyCurrentHolst()},"soft full");
  const main=action(dlg,"download","Скачать текущую доску",async()=>run([[name.value,await siteHTML()]]),"primary full");
  main.disabled=!m.blocks.some(b=>!b.hidden);
  el(dlg,"rule");
@@ -2380,6 +2596,7 @@ function pageMenu(){
  const d=dialog("Доски","","layers");
  action(d,"file-plus","Новая доска",newBoard,"primary");
  action(d,"pencil","Переименовать доску",project);
+ action(d,"copy","Копировать в Holst",()=>{d.close();copyCurrentHolst()});
  action(d,"copy","Создать копию доски",copyPage);
  if(pages.length>1)action(d,"x","Закрыть текущую вкладку",()=>closePage());
  if(closed.length){
@@ -4054,10 +4271,11 @@ async function buildHTML(docs){
 function siteHTML(){return buildHTML([m])}
 function htmlDownload(){exportChoice("html")}
 function direct(){exportChoice("holst")}
+function copyCurrentHolst(){remember();copyToHolst([m])}
 function exportChoice(ext){
  remember();
  if(pages.length===1)return output([m],ext,false);
- const d=dialog("Скачать ."+ext,"","download");
+ const d=dialog(ext==="holst"?"Экспорт в Holst":"Скачать ."+ext,"","download");
  const tools=el(d,"line"),list=el(d,"exportList");
  const boxes=pages.map(({doc},i)=>{
  const l=el(list,"","","label"),box=el(l,"","","input");box.type="checkbox";box.checked=true;
@@ -4067,11 +4285,13 @@ function exportChoice(ext){
  action(tools,null,"Только текущая",()=>{boxes.forEach((b,i)=>b.checked=i===active);refresh()},"outline");
  const chosen=()=>pages.filter((v,i)=>boxes[i].checked).map(p=>p.doc);
  const go=sep=>{const docs=chosen();d.close();output(docs,ext,sep)};
+ const copy=ext==="holst"?action(d,"copy","Копировать в Holst",()=>{const docs=chosen();d.close();copyToHolst(docs)},"soft"):null;
  const merged=action(d,"layers","Вместе в один файл",()=>go(false),"primary");
  const separate=action(d,"download","По отдельности · ZIP",()=>go(true),"outline");
  const note=el(d,"note");
  function refresh(){
  const n=chosen().length;
+ if(copy)copy.disabled=!n||copyingHolst;
  merged.disabled=!n;separate.hidden=n<2;
  merged.ariaLabel=merged.title=merged.querySelector("span").textContent=n>1?"Вместе в один ."+ext:"Скачать ."+ext;
  note.textContent=n>1?(ext==="holst"?"Каждая доска станет отдельным фреймом. ":"Доски будут расположены одна под другой. ")+"В ZIP каждая доска сохранится отдельным файлом.":n?"Выбрана одна доска.":"Выберите хотя бы одну доску.";
@@ -4112,6 +4332,7 @@ function project(){
  action(d,"check","Сохранить название",()=>{modal.close();change(()=>{m.name=name.value.trim()||"Доска";m.renamed=true},false)},"primary");
  el(d,"rule");
  action(d,"file-plus","Новая доска",newBoard);
+ action(d,"copy","Копировать в Holst",()=>{d.close();copyCurrentHolst()});
  action(d,"file-code","Скачать доску · HTML",htmlDownload);
  action(d,"settings","Параметры .holst и конвертация HTML",holstMenu);
 }
@@ -4169,7 +4390,8 @@ const eye=action($("header"),"eye","Просмотр",()=>{
  const top=$("#scroll").scrollTop;preview=!preview;document.body.classList.toggle("preview",preview);$("aside").classList.remove("open");eye.innerHTML=icon(preview?"arrow-left":"eye")+"<span>"+(preview?"В редактор":"Просмотр")+"</span>";eye.title=eye.ariaLabel=preview?"В редактор":"Просмотр";render();$("#scroll").scrollTop=top;
 },"outline");eye.id="eye";
 action($("header"),"file-code","HTML",htmlDownload,"outline").id="htmlButton";
-action($("header"),"download",".holst",direct,"primary").id="holst";
+action($("header"),"download",".holst",direct,"outline").id="holst";
+action($("header"),"copy","Копировать в Holst",copyCurrentHolst,"primary").id="copyHolst";
 bind("#insertPic","image","Изображение",addPic);
 function bind(id,ico,label,fn){const b=$(id);b.innerHTML=icon(ico)+label;b.onclick=fn}
 bind("#mobile","menu","",()=>$("aside").classList.toggle("open"));
@@ -4180,7 +4402,7 @@ action($("footer"),"file-plus","Новая доска",newBoard);
 action($("footer"),"settings","Параметры доски",project);
 action($("footer"),"circle-question-mark","Как редактировать",()=>{
  const d=dialog("Редактирование","","pencil");
- el(d,"","<p>Нажмите «+» возле названия для новой доски. Кнопка со слоями рядом открывает вкладки. V — выделение, H или пробел — перемещение, T — текст, N — стикер, P — перо, A — стрелка. Щёлкните по фону или названию доски, чтобы изменить её размер за квадратные ручки. Shift + 1 показывает выбранную доску, Shift + 2 — все доски вместе. Двойной щелчок по пустому месту создаёт текст. Двойной щелчок по вкладке меняет название. В меню «…» можно создать копию или вернуть закрытую вкладку.</p><p>В режиме «Свободно» тяните за любую часть блока. Щелчок по тексту включает ввод. Esc завершает редактирование. Зажмите Shift и выберите блоки или обведите их рамкой на свободном месте. Ctrl+G объединяет, Ctrl+Shift+G разделяет. Зажмите Alt до начала перетаскивания, чтобы создать копию. Нажмите Alt во время перемещения, чтобы отключить привязку. Правая кнопка мыши открывает действия со слоем. Вращайте колесо для изменения масштаба. Зажмите его и потяните в любом направлении, чтобы переместить холст. Shift + колесо прокручивает по горизонтали.</p><p>Тяните за углы для изменения размера и за круглую ручку для поворота. Двойной щелчок по ней сбрасывает угол. Используйте стрелки для точного перемещения, Shift увеличивает шаг. Кнопка сетки включает привязку. Шапка остаётся на месте.</p><p>Для переноса между досками используйте Ctrl+C и Ctrl+V вне текстовых полей или кнопку со слоями в нижней панели.</p><p>Нажмите на текст на доске и начните печатать. Заголовок, подписи и отдельные числа меняются прямо на странице.</p><p>В библиотеке рядом с поиском выберите предмет. Для разбора по составу выделите буквы в слове и нажмите «Части слова». Выберите знак или снимите разметку. Выделите гласную и нажмите «Ударение». Повторное нажатие снимет ударение. Данные в блоках можно менять прямо на доске.</p><p>Щёлкните по тексту и выделите слова. На верхней панели можно выбрать шрифт, размер, цвет и начертание. Без выделения эти настройки применяются ко всему полю. Esc завершает редактирование.</p><p>Чтобы добавить строку или настроить связи, выберите блок и нажмите «Данные». «Текст» позволяет вернуть очищенные поля.</p><p>Перетаскивайте блоки в структуре слева. В режиме «Свободно» верхний слой в списке находится на переднем плане. Нажмите на замок возле названия, чтобы закрепить объект. Шапка остаётся на заднем плане. Отмена действия — Ctrl+Z, скачивание .holst — Ctrl+S. Для редактирования изображения нажмите на него. Чтобы растянуть блок, потяните за боковую ручку или используйте ползунок «Ширина». Двойной щелчок по ручке растянет блок на всю доску. Кнопка «+ Блок» в нижней панели вставляет следующий.</p>");
+ el(d,"","<p>Нажмите «+» возле названия для новой доски. Кнопка со слоями рядом открывает вкладки. V — выделение, H или пробел — перемещение, T — текст, N — стикер, P — перо, A — стрелка. Щёлкните по фону или названию доски, чтобы изменить её размер за квадратные ручки. Shift + 1 показывает выбранную доску, Shift + 2 — все доски вместе. Двойной щелчок по пустому месту создаёт текст. Двойной щелчок по вкладке меняет название. В меню «…» можно создать копию или вернуть закрытую вкладку.</p><p>В режиме «Свободно» тяните за любую часть блока. Щелчок по тексту включает ввод. Esc завершает редактирование. Зажмите Shift и выберите блоки или обведите их рамкой на свободном месте. Ctrl+G объединяет, Ctrl+Shift+G разделяет. Зажмите Alt до начала перетаскивания, чтобы создать копию. Нажмите Alt во время перемещения, чтобы отключить привязку. Правая кнопка мыши открывает действия со слоем. Вращайте колесо для изменения масштаба. Зажмите его и потяните в любом направлении, чтобы переместить холст. Shift + колесо прокручивает по горизонтали.</p><p>Тяните за углы для изменения размера и за круглую ручку для поворота. Двойной щелчок по ней сбрасывает угол. Используйте стрелки для точного перемещения, Shift увеличивает шаг. Кнопка сетки включает привязку. Шапка остаётся на месте.</p><p>Чтобы перенести доску в Holst, нажмите «Копировать в Holst». Щёлкните по свободному месту на доске holst.so и нажмите Ctrl+V (на Mac — ⌘V). Чтобы скопировать несколько досок, нажмите «Скачать .holst», отметьте доски и выберите «Копировать в Holst».</p><p>Для переноса между досками в этом редакторе используйте Ctrl+C и Ctrl+V вне текстовых полей или кнопку со слоями в нижней панели.</p><p>Нажмите на текст на доске и начните печатать. Заголовок, подписи и отдельные числа меняются прямо на странице.</p><p>В библиотеке рядом с поиском выберите предмет. Для разбора по составу выделите буквы в слове и нажмите «Части слова». Выберите знак или снимите разметку. Выделите гласную и нажмите «Ударение». Повторное нажатие снимет ударение. Данные в блоках можно менять прямо на доске.</p><p>Щёлкните по тексту и выделите слова. На верхней панели можно выбрать шрифт, размер, цвет и начертание. Без выделения эти настройки применяются ко всему полю. Esc завершает редактирование.</p><p>Чтобы добавить строку или настроить связи, выберите блок и нажмите «Данные». «Текст» позволяет вернуть очищенные поля.</p><p>Перетаскивайте блоки в структуре слева. В режиме «Свободно» верхний слой в списке находится на переднем плане. Нажмите на замок возле названия, чтобы закрепить объект. Шапка остаётся на заднем плане. Отмена действия — Ctrl+Z, скачивание .holst — Ctrl+S. Для редактирования изображения нажмите на него. Чтобы растянуть блок, потяните за боковую ручку или используйте ползунок «Ширина». Двойной щелчок по ручке растянет блок на всю доску. Кнопка «+ Блок» в нижней панели вставляет следующий.</p>");
 });
 const z=$("#zoomTools");
 function resize(n){
@@ -4224,7 +4446,7 @@ function initWorkspace(){
  const boards=btn(left,"layers","Доски и режимы",()=>{$("#tabrow").classList.toggle("show");$("aside").classList.remove("open")});
  btn(left,"plus","Новая доска",newBoard);
  el(left,"sep");left.append($("#history"));
- right.append($("#theme"),eye,$("#htmlButton"),$("#holst"));
+ right.append($("#theme"),eye,$("#htmlButton"),$("#holst"),$("#copyHolst"));
  el(right,"sep");right.append(z);
  btn(right,sizeIcon,"Показать всю доску · Shift + 1",fitAll).id="fitBtn";
  btn(right,"grid-2x2","Показать все доски · Shift + 2",()=>fitSheets(true)).id="overview";
@@ -4232,7 +4454,8 @@ function initWorkspace(){
  $("#saved").title="Состояние черновика";
  $("#mobile").title=$("#mobile").ariaLabel="Меню и слои";
  $("#htmlButton").title="Скачать HTML";
- $("#holst").title="Скачать .holst";
+ $("#holst").title=$("#holst").ariaLabel="Скачать .holst";
+ $("#copyHolst").title="Копировать текущую доску в Holst · Вставка "+pasteKeys;
  percent.title=percent.ariaLabel="Масштаб 100%";
  const palette=el(desk,"");palette.id="palette";
  const tip=el(desk,"flyTip");tip.hidden=true;
@@ -4391,6 +4614,7 @@ function setControls(){
  const empty=!showingBoard();
  document.body.classList.toggle("emptyDesk",empty);
  if(empty)$("#project").innerHTML="<span>Новая доска</span>";
+ $("#copyHolst").disabled=empty||copyingHolst;
  for(const b of document.querySelectorAll("#project,#eye,#holst,#htmlButton,#fitBtn,#topLeft [title='Доски и режимы'],#zoomTools button,#topLeft #mobile,#palette button"))b.disabled=empty;
  if(empty){
   undo.disabled=true;redo.disabled=true;percent.textContent="100%";frameUI.hidden=true;
